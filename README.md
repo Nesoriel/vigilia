@@ -180,10 +180,13 @@ minimum_motion_frames 2
 
 ## 使用 Luna / Hermes Agent 参与测试
 
-仓库根目录提供 `AGENTS.md`，Hermes Agent 从仓库启动时会自动加载项目约束。真实硬件测试和持续迭代请阅读：
+从仓库根目录启动 Luna：
 
-- [`docs/TESTING.md`](docs/TESTING.md)：摄像头、电源、锁屏、通知和证据验收流程
-- [`docs/HERMES_LUNA_WORKFLOW.md`](docs/HERMES_LUNA_WORKFLOW.md)：Luna profile、worktree、Skills 与 Kanban 协作方式
+```bash
+hermes -p Luna
+```
+
+Hermes 会自动读取根目录的 `AGENTS.md`。当前任务、测试结果、缺陷和后续工作统一记录在 GitHub Issues 中；真实硬件验收步骤见 [`docs/TESTING.md`](docs/TESTING.md)。
 
 项目静态检查与脱敏诊断：
 
