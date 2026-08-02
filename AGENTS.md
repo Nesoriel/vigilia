@@ -15,7 +15,7 @@ The project is intended for alerting and evidence collection on equipment owned 
 - systemd user services
 - Wayland session
 - Motion with a V4L2 camera
-- swaylock for the current lock lifecycle
+- Noctalia v5 for the current Niri lock lifecycle
 - Bash scripts
 
 Do not claim support for another distribution, compositor, lock screen, camera stack, or init system until it has been tested and documented.
@@ -27,7 +27,7 @@ Read `docs/ARCHITECTURE.md` before changing service boundaries.
 - `vigilia-motion.service` owns camera monitoring.
 - `vigilia-power.service` independently owns AC power events.
 - `vigilia-inhibit.service` blocks idle/sleep while armed.
-- `vigilia-arm` starts the target and waits for the lock command to exit.
+- `vigilia-arm` starts the target and owns the selected lock backend lifecycle.
 - `motion-event.sh` and `power-watch.sh` append events and call `notify.sh`.
 
 Keep camera and power monitoring independent. A failure in notification delivery must not prevent local logging.

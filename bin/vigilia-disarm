@@ -3,9 +3,24 @@
 set -euo pipefail
 
 STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}/vigilia"
+ARM_PID_FILE="${XDG_RUNTIME_DIR:-/tmp}/vigilia-arm.pid"
+ARM_START_TIME_FILE="${XDG_RUNTIME_DIR:-/tmp}/vigilia-arm.start-time"
 mkdir -p "$STATE_HOME"
 
 systemctl --user stop vigilia.target
+if [[ -r "$ARM_PID_FILE" && -r "$ARM_START_TIME_FILE" ]]; then
+    read -r arm_pid < "$ARM_PID_FILE" || arm_pid=""
+    read -r arm_start_time < "$ARM_START_TIME_FILE" || arm_start_time=""
+    if [[ "$arm_pid" =~ ^[0-9]+$ && "$arm_start_time" =~ ^[0-9]+$ ]] &&
+        kill -0 "$arm_pid" 2>/dev/null &&
+        [[ "$(awk '{ print $22 }' "/proc/$arm_pid/stat" 2>/dev/null || true)" == "$arm_start_time" ]]; then
+        kill -TERM "$arm_pid" || true
+    else
+        rm -f "$ARM_PID_FILE" "$ARM_START_TIME_FILE"
+    fi
+else
+    rm -f "$ARM_PID_FILE" "$ARM_START_TIME_FILE"
+fi
 printf '%s\tDISARMED\treason=manual\n' \
     "$(date --iso-8601=seconds)" >> "$STATE_HOME/events.tsv"
 logger --tag vigilia -- "DISARMED reason=manual"

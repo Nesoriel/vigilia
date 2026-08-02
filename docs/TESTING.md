@@ -138,7 +138,13 @@ Record whether power is barrel-jack or USB-C PD. Docking stations and multi-sour
 
 ## 6. Lock and disarm lifecycle
 
-Arm with:
+Confirm the configured backend before arming:
+
+```bash
+grep -E '^(LOCK_BACKEND|LOCK_COMMAND|NOCTALIA_COMMAND)=' ~/.config/vigilia/vigilia.env
+```
+
+For Niri + Noctalia v5, use `LOCK_BACKEND="noctalia"` and do not substitute `swaylock`. Arm with:
 
 ```bash
 vigilia-arm
@@ -149,6 +155,7 @@ Expected while locked:
 - `vigilia.target`, motion, power, and inhibit services are active;
 - idle/sleep inhibition is present;
 - the camera indicator matches Motion activity.
+- for Noctalia, an initial `LOCK_ACQUIRED backend=noctalia` event exists before the unlock; `noctalia msg session lock` returning alone is not evidence of locking.
 
 Unlock normally.
 
@@ -157,6 +164,7 @@ Expected after unlock:
 - the target and all three services become inactive;
 - the camera indicator turns off promptly;
 - a `DISARMED` event is recorded;
+- for Noctalia, `DISARMED reason=unlock backend=noctalia` occurs only after `LOCK_ACQUIRED`; any `LOCK_FAILED` is a failed/cancelled lifecycle, not a pass;
 - a second `vigilia-disarm` is harmless.
 
 Also test explicit disarm from another terminal or trusted remote session while locked.

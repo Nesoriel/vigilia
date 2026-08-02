@@ -6,6 +6,8 @@ CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/vigilia"
 STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}/vigilia"
 ENV_FILE="$CONFIG_HOME/vigilia.env"
 LOCK_FILE="${XDG_RUNTIME_DIR:-/tmp}/vigilia-arm.lock"
+ARM_PID_FILE="${XDG_RUNTIME_DIR:-/tmp}/vigilia-arm.pid"
+ARM_START_TIME_FILE="${XDG_RUNTIME_DIR:-/tmp}/vigilia-arm.start-time"
 EVENT_LOG="$STATE_HOME/events.tsv"
 
 mkdir -p "$STATE_HOME"
@@ -15,16 +17,162 @@ if [[ -r "$ENV_FILE" ]]; then
     source "$ENV_FILE"
 fi
 
+if [[ -n "${LOCK_BACKEND:-}" ]]; then
+    LOCK_BACKEND="$LOCK_BACKEND"
+elif [[ -n "${LOCK_COMMAND:-}" ]]; then
+    # Existing pre-Noctalia configurations explicitly chose a blocking command.
+    LOCK_BACKEND="command"
+else
+    LOCK_BACKEND="noctalia"
+fi
+LOCK_COMMAND="${LOCK_COMMAND:-swaylock}"
+LOCK_ACQUIRE_TIMEOUT_SECONDS="${LOCK_ACQUIRE_TIMEOUT_SECONDS:-15}"
+LOCK_POLL_INTERVAL_SECONDS="${LOCK_POLL_INTERVAL_SECONDS:-1}"
+LOCK_COMMAND_ACQUIRE_DELAY_SECONDS="${LOCK_COMMAND_ACQUIRE_DELAY_SECONDS:-1}"
+NOCTALIA_COMMAND="${NOCTALIA_COMMAND:-noctalia}"
+
+record_event() {
+    local event="$1"
+    local detail="${2:-}"
+
+    printf '%s\t%s\t%s\n' "$(date --iso-8601=seconds)" "$event" "$detail" \
+        >> "$EVENT_LOG"
+    logger --tag vigilia -- "$event $detail"
+}
+
+notify_armed() {
+    "$HOME/.local/share/vigilia/bin/notify.sh" text \
+        "Vigilia armed" \
+        "Camera monitoring, power monitoring, and sleep inhibition are active." \
+        3 >/dev/null 2>&1 || true
+}
+
+stop_monitoring() {
+    systemctl --user stop vigilia.target >/dev/null 2>&1 || true
+}
+
+cleanup() {
+    stop_monitoring
+    rm -f "$ARM_PID_FILE" "$ARM_START_TIME_FILE"
+}
+
+lock_status_detail() {
+    local hint="unknown"
+
+    if [[ -n "${XDG_SESSION_ID:-}" ]] && command -v loginctl >/dev/null 2>&1; then
+        hint="$(loginctl show-session "$XDG_SESSION_ID" -p LockedHint --value \
+            2>/dev/null || true)"
+        case "$hint" in
+            yes|no) ;;
+            *) hint="unknown" ;;
+        esac
+    fi
+
+    printf 'logind_locked_hint=%s' "$hint"
+}
+
+noctalia_locked() {
+    local status
+
+    status="$("$NOCTALIA_COMMAND" msg status 2>/dev/null)" || return 2
+    grep -Eq '"locked"[[:space:]]*:[[:space:]]*true' <<< "$status"
+}
+
+sleep_poll_interval() {
+    sleep "$LOCK_POLL_INTERVAL_SECONDS"
+}
+
+run_noctalia_backend() {
+    local deadline acquired=0 status status_unavailable=0
+
+    if ! "$NOCTALIA_COMMAND" msg session lock >/dev/null 2>&1; then
+        record_event "LOCK_FAILED" "backend=noctalia reason=lock_request_failed"
+        return 1
+    fi
+
+    deadline=$((SECONDS + LOCK_ACQUIRE_TIMEOUT_SECONDS))
+    while ((SECONDS < deadline)); do
+        if noctalia_locked; then
+            acquired=1
+            record_event "LOCK_ACQUIRED" \
+                "backend=noctalia $(lock_status_detail)"
+            break
+        else
+            status=$?
+            if [[ "$status" -eq 2 ]]; then
+                status_unavailable=1
+            fi
+        fi
+        sleep_poll_interval
+    done
+
+    if (( ! acquired )); then
+        if (( status_unavailable )); then
+            record_event "LOCK_FAILED" "backend=noctalia reason=status_unavailable"
+        else
+            record_event "LOCK_FAILED" "backend=noctalia reason=acquire_timeout"
+        fi
+        return 1
+    fi
+
+    while true; do
+        if noctalia_locked; then
+            sleep_poll_interval
+            continue
+        else
+            status=$?
+            if [[ "$status" -eq 2 ]]; then
+                record_event "LOCK_FAILED" \
+                    "backend=noctalia reason=status_unavailable_after_acquire"
+                return 1
+            fi
+        fi
+        break
+    done
+
+    record_event "DISARMED" "reason=unlock backend=noctalia $(lock_status_detail)"
+    return 0
+}
+
+run_command_backend() {
+    local lock_status
+    local -a lock_argv
+
+    read -r -a lock_argv <<< "$LOCK_COMMAND"
+    "${lock_argv[@]}" &
+    local lock_pid=$!
+
+    sleep "$LOCK_COMMAND_ACQUIRE_DELAY_SECONDS"
+    if ! kill -0 "$lock_pid" 2>/dev/null; then
+        wait "$lock_pid" || lock_status=$?
+        record_event "LOCK_FAILED" \
+            "backend=command reason=command_exited_before_acquire status=${lock_status:-0}"
+        return 1
+    fi
+
+    record_event "LOCK_ACQUIRED" "backend=command"
+    if ! wait "$lock_pid"; then
+        lock_status=$?
+        record_event "LOCK_FAILED" \
+            "backend=command reason=command_exited_nonzero status=$lock_status"
+        return 1
+    fi
+
+    record_event "DISARMED" "reason=unlock backend=command"
+}
+
 exec 9>"$LOCK_FILE"
 if ! flock -n 9; then
     notify-send "Vigilia" "Already armed or waiting for unlock." 2>/dev/null || true
     exit 1
 fi
 
-cleanup() {
-    systemctl --user stop vigilia.target >/dev/null 2>&1 || true
-}
-trap cleanup EXIT INT TERM
+printf '%s\n' "$$" > "$ARM_PID_FILE"
+awk '{ print $22 }' "/proc/$$/stat" > "$ARM_START_TIME_FILE"
+
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 systemctl --user start vigilia.target
 
@@ -32,31 +180,32 @@ for service in vigilia-motion.service vigilia-power.service; do
     if ! systemctl --user is-active --quiet "$service"; then
         notify-send -u critical "Vigilia failed to arm" \
             "$service did not start." 2>/dev/null || true
+        record_event "LOCK_FAILED" "backend=$LOCK_BACKEND reason=monitoring_service_inactive service=$service"
         exit 1
     fi
 done
 
-printf '%s\tARMED\tservices=motion,power,inhibit\n' \
-    "$(date --iso-8601=seconds)" >> "$EVENT_LOG"
-logger --tag vigilia -- "ARMED services=motion,power,inhibit"
-
-"$HOME/.local/share/vigilia/bin/notify.sh" text \
-    "Vigilia armed" \
-    "Camera monitoring, power monitoring, and sleep inhibition are active." \
-    3 >/dev/null 2>&1 || true
-
+record_event "ARMED" "services=motion,power,inhibit backend=$LOCK_BACKEND"
+notify_armed
 notify-send "Vigilia" "Armed. Locking the session." 2>/dev/null || true
 
-LOCK_COMMAND="${LOCK_COMMAND:-swaylock}"
-read -r -a lock_argv <<< "$LOCK_COMMAND"
-"${lock_argv[@]}"
+case "$LOCK_BACKEND" in
+    noctalia)
+        run_noctalia_backend
+        ;;
+    command)
+        run_command_backend
+        ;;
+    *)
+        record_event "LOCK_FAILED" \
+            "backend=$LOCK_BACKEND reason=unsupported_backend"
+        exit 1
+        ;;
+esac
 
-systemctl --user stop vigilia.target
-trap - EXIT
-
-printf '%s\tDISARMED\treason=unlock\n' \
-    "$(date --iso-8601=seconds)" >> "$EVENT_LOG"
-logger --tag vigilia -- "DISARMED reason=unlock"
+stop_monitoring
+rm -f "$ARM_PID_FILE" "$ARM_START_TIME_FILE"
+trap - EXIT INT TERM
 
 "$HOME/.local/share/vigilia/bin/notify.sh" text \
     "Vigilia disarmed" \

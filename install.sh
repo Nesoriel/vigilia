@@ -10,9 +10,36 @@ BIN_HOME="$HOME/.local/bin"
 RECORDING_HOME="$HOME/Videos/Vigilia"
 
 missing=()
-for command in motion v4l2-ctl curl systemd-inhibit flock; do
+for command in awk motion v4l2-ctl curl systemd-inhibit flock loginctl; do
     command -v "$command" >/dev/null 2>&1 || missing+=("$command")
 done
+
+if [[ -r "$CONFIG_HOME/vigilia.env" ]]; then
+    # Existing users can retain only a legacy blocking lock command. New or
+    # explicitly Noctalia-backed configurations must fail before installation
+    # if the IPC client is unavailable.
+    lock_backend="$(
+        awk -F= '/^[[:space:]]*LOCK_BACKEND[[:space:]]*=/ {
+            value=$2
+            sub(/^[[:space:]]*/, "", value)
+            sub(/[[:space:]]*$/, "", value)
+            gsub(/^"/, "", value)
+            gsub(/"$/, "", value)
+            print value
+            exit
+        }' "$CONFIG_HOME/vigilia.env"
+    )"
+    lock_command_set="$(awk -F= '/^[[:space:]]*LOCK_COMMAND[[:space:]]*=/ { found=1 } END { print found ? 1 : 0 }' "$CONFIG_HOME/vigilia.env")"
+else
+    lock_backend="noctalia"
+    lock_command_set=0
+fi
+
+if [[ "$lock_backend" == "noctalia" ||
+    ( -z "$lock_backend" && "$lock_command_set" -eq 0 ) ]] &&
+    ! command -v noctalia >/dev/null 2>&1; then
+    missing+=("noctalia")
+fi
 
 if ((${#missing[@]} > 0)); then
     printf 'Vigilia installation is incomplete: missing commands: %s\n' \
