@@ -93,6 +93,7 @@ Arm Vigilia, wait for the lock screen, then make one deliberate movement in view
 Expected:
 
 - `vigilia-motion.service` remains active while armed;
+- the latest `CAMERA_FORMAT_ACTIVE`, `CAMERA_FORMAT_DEGRADED`, or `CAMERA_FORMAT_UNKNOWN` event records the requested and observable V4L2 outcome; a `DEGRADED` or `UNKNOWN` result is a finding, not a silent pass;
 - one event begins in `events.tsv`;
 - one representative picture is saved;
 - one movie is completed after the event gap;

@@ -16,6 +16,11 @@ done
 
 log="${XDG_STATE_HOME:-$HOME/.local/state}/vigilia/events.tsv"
 if [[ -r "$log" ]]; then
+    latest_format="$(grep -E $'\tCAMERA_FORMAT_(ACTIVE|DEGRADED|UNKNOWN)\t' "$log" | tail -n 1 || true)"
+    if [[ -n "$latest_format" ]]; then
+        printf '\nLatest camera format:\n%s\n' "$latest_format"
+    fi
+
     printf '\nRecent events:\n'
     tail -n 10 "$log"
 fi

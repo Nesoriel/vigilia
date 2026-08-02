@@ -4,8 +4,10 @@ setup_mode off
 camera_name vigilia
 video_device /dev/video0
 
-width 1280
-height 720
+# Motion's device-independent V4L2 defaults. The driver selects a supported
+# pixel format; Vigilia records the negotiated format and size after startup.
+width 640
+height 480
 framerate 5
 
 target_dir @HOME@/Videos/Vigilia
