@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}/vigilia"
+mkdir -p "$STATE_HOME"
+
+systemctl --user stop vigilia.target
+printf '%s\tDISARMED\treason=manual\n' \
+    "$(date --iso-8601=seconds)" >> "$STATE_HOME/events.tsv"
+logger --tag vigilia -- "DISARMED reason=manual"
+notify-send "Vigilia" "Monitoring stopped." 2>/dev/null || true

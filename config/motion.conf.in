@@ -1,0 +1,45 @@
+daemon off
+setup_mode off
+
+camera_name vigilia
+video_device /dev/video0
+
+width 1280
+height 720
+framerate 5
+
+target_dir @HOME@/Videos/Vigilia
+
+text_left Vigilia
+text_right %Y-%m-%d\n%T
+text_scale 2
+
+threshold 5000
+noise_tune on
+despeckle_filter EedDl
+minimum_motion_frames 2
+event_gap 10
+pre_capture 3
+post_capture 25
+lightswitch_percent 70
+lightswitch_frames 3
+
+picture_output first
+picture_type jpeg
+picture_quality 85
+picture_filename %Y%m%d-%H%M%S-event-%v
+
+movie_output on
+movie_codec mkv
+movie_quality 70
+movie_max_time 120
+movie_filename %Y%m%d-%H%M%S-event-%v
+
+stream_port 0
+webcontrol_port 0
+
+on_event_start @HOME@/.local/share/vigilia/bin/motion-event.sh start %v
+on_picture_save @HOME@/.local/share/vigilia/bin/motion-event.sh picture %v %f
+on_movie_end @HOME@/.local/share/vigilia/bin/motion-event.sh movie %v %f
+on_camera_lost @HOME@/.local/share/vigilia/bin/motion-event.sh camera-lost
+on_camera_found @HOME@/.local/share/vigilia/bin/motion-event.sh camera-found

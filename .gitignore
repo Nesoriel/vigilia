@@ -1,0 +1,8 @@
+*.log
+*.tsv
+*.jpg
+*.jpeg
+*.png
+*.mkv
+*.mp4
+vigilia.env

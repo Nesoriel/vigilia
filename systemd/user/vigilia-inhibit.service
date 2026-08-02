@@ -1,0 +1,10 @@
+[Unit]
+Description=Vigilia sleep inhibitor
+PartOf=vigilia.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/systemd-inhibit --what=sleep:idle --who=Vigilia --why=Security-monitoring-is-armed --mode=block /usr/bin/sleep infinity
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+"$HOME/.local/share/vigilia/bin/notify.sh" text \
+    "Vigilia test" \
+    "The notification channel is working." \
+    4

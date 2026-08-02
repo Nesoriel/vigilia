@@ -1,0 +1,5 @@
+[Unit]
+Description=Vigilia armed mode
+Requires=vigilia-motion.service vigilia-power.service
+Wants=vigilia-inhibit.service
+After=graphical-session.target

@@ -1,0 +1,15 @@
+[Unit]
+Description=Vigilia camera monitoring
+PartOf=vigilia.target
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/motion -n -c %h/.config/vigilia/motion.conf
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=default.target

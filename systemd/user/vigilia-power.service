@@ -1,0 +1,14 @@
+[Unit]
+Description=Vigilia AC power monitoring
+PartOf=vigilia.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/share/vigilia/bin/power-watch.sh
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=default.target

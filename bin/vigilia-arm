@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/vigilia"
+STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}/vigilia"
+ENV_FILE="$CONFIG_HOME/vigilia.env"
+LOCK_FILE="${XDG_RUNTIME_DIR:-/tmp}/vigilia-arm.lock"
+EVENT_LOG="$STATE_HOME/events.tsv"
+
+mkdir -p "$STATE_HOME"
+
+if [[ -r "$ENV_FILE" ]]; then
+    # shellcheck disable=SC1090
+    source "$ENV_FILE"
+fi
+
+exec 9>"$LOCK_FILE"
+if ! flock -n 9; then
+    notify-send "Vigilia" "Already armed or waiting for unlock." 2>/dev/null || true
+    exit 1
+fi
+
+cleanup() {
+    systemctl --user stop vigilia.target >/dev/null 2>&1 || true
+}
+trap cleanup EXIT INT TERM
+
+systemctl --user start vigilia.target
+
+for service in vigilia-motion.service vigilia-power.service; do
+    if ! systemctl --user is-active --quiet "$service"; then
+        notify-send -u critical "Vigilia failed to arm" \
+            "$service did not start." 2>/dev/null || true
+        exit 1
+    fi
+done
+
+printf '%s\tARMED\tservices=motion,power,inhibit\n' \
+    "$(date --iso-8601=seconds)" >> "$EVENT_LOG"
+logger --tag vigilia -- "ARMED services=motion,power,inhibit"
+
+"$HOME/.local/share/vigilia/bin/notify.sh" text \
+    "Vigilia armed" \
+    "Camera monitoring, power monitoring, and sleep inhibition are active." \
+    3 >/dev/null 2>&1 || true
+
+notify-send "Vigilia" "Armed. Locking the session." 2>/dev/null || true
+
+LOCK_COMMAND="${LOCK_COMMAND:-swaylock}"
+read -r -a lock_argv <<< "$LOCK_COMMAND"
+"${lock_argv[@]}"
+
+systemctl --user stop vigilia.target
+trap - EXIT
+
+printf '%s\tDISARMED\treason=unlock\n' \
+    "$(date --iso-8601=seconds)" >> "$EVENT_LOG"
+logger --tag vigilia -- "DISARMED reason=unlock"
+
+"$HOME/.local/share/vigilia/bin/notify.sh" text \
+    "Vigilia disarmed" \
+    "The session was unlocked and monitoring stopped." \
+    2 >/dev/null 2>&1 || true
+
+notify-send "Vigilia" "Unlocked and disarmed." 2>/dev/null || true

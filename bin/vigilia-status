@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+
+set -u
+
+services=(
+    vigilia-motion.service
+    vigilia-power.service
+    vigilia-inhibit.service
+)
+
+printf 'Vigilia target: %s\n' "$(systemctl --user is-active vigilia.target 2>/dev/null || true)"
+for service in "${services[@]}"; do
+    printf '%-30s %s\n' "$service" \
+        "$(systemctl --user is-active "$service" 2>/dev/null || true)"
+done
+
+log="${XDG_STATE_HOME:-$HOME/.local/state}/vigilia/events.tsv"
+if [[ -r "$log" ]]; then
+    printf '\nRecent events:\n'
+    tail -n 10 "$log"
+fi
