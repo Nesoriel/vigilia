@@ -6,3 +6,5 @@
 *.mkv
 *.mp4
 vigilia.env
+artifacts/
+.worktrees/
