@@ -9,6 +9,17 @@ SYSTEMD_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 BIN_HOME="$HOME/.local/bin"
 RECORDING_HOME="$HOME/Videos/Vigilia"
 
+missing=()
+for command in motion curl systemd-inhibit flock; do
+    command -v "$command" >/dev/null 2>&1 || missing+=("$command")
+done
+
+if ((${#missing[@]} > 0)); then
+    printf 'Vigilia installation is incomplete: missing commands: %s\n' \
+        "${missing[*]}" >&2
+    exit 1
+fi
+
 mkdir -p "$CONFIG_HOME" "$DATA_HOME/bin" "$SYSTEMD_HOME" \
     "$BIN_HOME" "$RECORDING_HOME"
 
@@ -38,15 +49,6 @@ fi
 
 systemctl --user daemon-reload
 
-missing=()
-for command in motion curl systemd-inhibit flock; do
-    command -v "$command" >/dev/null 2>&1 || missing+=("$command")
-done
-
 printf 'Vigilia installed.\n'
 printf 'Config: %s\n' "$CONFIG_HOME"
 printf 'Run:    %s\n' "$BIN_HOME/vigilia-arm"
-
-if ((${#missing[@]} > 0)); then
-    printf 'Missing commands: %s\n' "${missing[*]}" >&2
-fi
