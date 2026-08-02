@@ -178,6 +178,20 @@ minimum_motion_frames 2
 
 录像目录不会自动删除。
 
+## 使用 Luna / Hermes Agent 参与测试
+
+仓库根目录提供 `AGENTS.md`，Hermes Agent 从仓库启动时会自动加载项目约束。真实硬件测试和持续迭代请阅读：
+
+- [`docs/TESTING.md`](docs/TESTING.md)：摄像头、电源、锁屏、通知和证据验收流程
+- [`docs/HERMES_LUNA_WORKFLOW.md`](docs/HERMES_LUNA_WORKFLOW.md)：Luna profile、worktree、Skills 与 Kanban 协作方式
+
+项目静态检查与脱敏诊断：
+
+```bash
+./scripts/verify.sh
+./scripts/collect-diagnostics.sh
+```
+
 ## 路线图
 
 - 断网通知队列与恢复后补发
