@@ -10,7 +10,7 @@ BIN_HOME="$HOME/.local/bin"
 RECORDING_HOME="$HOME/Videos/Vigilia"
 
 missing=()
-for command in motion curl systemd-inhibit flock; do
+for command in motion v4l2-ctl curl systemd-inhibit flock; do
     command -v "$command" >/dev/null 2>&1 || missing+=("$command")
 done
 
@@ -27,6 +27,7 @@ install -m 755 "$ROOT"/bin/common.sh "$DATA_HOME/bin/common.sh"
 install -m 755 "$ROOT"/bin/notify.sh "$DATA_HOME/bin/notify.sh"
 install -m 755 "$ROOT"/bin/power-watch.sh "$DATA_HOME/bin/power-watch.sh"
 install -m 755 "$ROOT"/bin/motion-event.sh "$DATA_HOME/bin/motion-event.sh"
+install -m 755 "$ROOT"/bin/motion-format.sh "$DATA_HOME/bin/motion-format.sh"
 
 for command in vigilia-arm vigilia-disarm vigilia-status vigilia-test-notify; do
     install -m 755 "$ROOT/bin/$command" "$BIN_HOME/$command"
@@ -45,6 +46,10 @@ if [[ ! -e "$CONFIG_HOME/motion.conf" ]]; then
     sed "s|@HOME@|$escaped_home|g" \
         "$ROOT/config/motion.conf.in" > "$CONFIG_HOME/motion.conf"
     chmod 600 "$CONFIG_HOME/motion.conf"
+else
+    printf 'Existing Motion configuration preserved: %s\n' "$CONFIG_HOME/motion.conf"
+    printf '%s\n' \
+        'Its requested format may differ from the current template; inspect CAMERA_FORMAT_* events after arming.'
 fi
 
 systemctl --user daemon-reload

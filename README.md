@@ -64,6 +64,19 @@ v4l2-ctl -d /dev/video0 --list-formats-ext
 nano ~/.config/vigilia/motion.conf
 ```
 
+默认请求 Motion 的跨设备保守基线 `640x480`，但不硬编码特定摄像头的像素格式或能力。每次 Motion 启动后，Vigilia 会通过 V4L2 查询实际协商的格式和分辨率，并将下列之一写入 `events.tsv` 与 journal：
+
+- `CAMERA_FORMAT_ACTIVE`：实际参数与请求一致；
+- `CAMERA_FORMAT_DEGRADED`：驱动未接受请求的分辨率，记录请求值、实际值、像素格式和设备；
+- `CAMERA_FORMAT_UNKNOWN`：V4L2 查询失败或输出无法解析，记录原因，不会使监控服务崩溃。
+
+在调整 `width`、`height` 或 `video_device` 后，重新启动布防并用下列命令确认真实参数，而不是相信配置文件：
+
+```bash
+grep -E 'CAMERA_FORMAT_(ACTIVE|DEGRADED|UNKNOWN)' ~/.local/state/vigilia/events.tsv | tail -n 1
+v4l2-ctl -d /dev/video0 --get-fmt-video
+```
+
 ### 2. 配置 ntfy
 
 生成不可猜测的主题名：
