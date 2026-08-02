@@ -13,7 +13,7 @@ Vigilia 是一套面向 Linux 笔记本的轻量级离席警戒工具。布防�
 - ntfy 文本通知与抓拍附件
 - 本地 TSV 事件日志和 systemd journal 双重记录
 - 布防时阻止自动休眠
-- `swaylock` 解锁后自动撤防
+- Noctalia 锁定状态确认后自动撤防，兼容阻塞式锁屏命令
 - 不开放 Motion Web 控制或视频流端口
 
 ## 威胁模型
@@ -25,10 +25,10 @@ Vigilia 用于**发现、告警和留证**，不能阻止具备物理访问权�
 Arch/CachyOS：
 
 ```bash
-sudo pacman -S motion v4l-utils swaylock curl libnotify
+sudo pacman -S motion v4l-utils noctalia curl libnotify
 ```
 
-基础运行还需要 systemd、Bash、util-linux 和 Linux power_supply 接口；这些通常已随系统安装。
+基础运行还需要 systemd、Bash、awk、util-linux 和 Linux power_supply 接口；这些通常已随系统安装。
 
 ## 安装
 
@@ -136,7 +136,23 @@ vigilia-disarm
 vigilia-status
 ```
 
-默认情况下，`vigilia-arm` 启动监控后运行 `swaylock`；成功解锁时会自动停止所有监控服务。
+默认 Noctalia 后端会先请求 `noctalia msg session lock`，再轮询 `noctalia msg status` 的真实 `locked` 状态。只有先观察到锁定、之后观察到解锁，Vigilia 才会停止监控并记录 `DISARMED reason=unlock backend=noctalia`；IPC 请求命令自行退出绝不等同于解锁。
+
+现有用户若已经在 `vigilia.env` 设置了 `LOCK_COMMAND`，安装器会保留它，并自动继续使用旧的阻塞命令后端。阻塞命令必须在真实解锁前保持运行；若它过早退出，Vigilia 会记录 `LOCK_FAILED` 并安全撤防，而不是伪造解锁。
+
+可显式选择后端：
+
+```bash
+# Niri + Noctalia v5（默认）
+LOCK_BACKEND="noctalia"
+NOCTALIA_COMMAND="noctalia"
+
+# 保留给仍使用前台阻塞锁屏程序的用户
+LOCK_BACKEND="command"
+LOCK_COMMAND="swaylock"
+```
+
+锁定获取超时、Noctalia 状态不可用或阻塞命令异常退出，都会在 `events.tsv` 与 journal 中写入 `LOCK_FAILED`。这些都不是成功解锁。
 
 ### Niri 快捷键
 

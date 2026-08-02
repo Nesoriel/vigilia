@@ -46,6 +46,7 @@ done
 printf 'bash syntax: ok (%d files)\n' "${#shell_files[@]}"
 
 ./scripts/test-motion-format.sh
+./scripts/test-lock-lifecycle.sh
 
 if command -v shellcheck >/dev/null 2>&1; then
     shellcheck -x "${shell_files[@]}"

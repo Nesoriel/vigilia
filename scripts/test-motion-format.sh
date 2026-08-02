@@ -19,6 +19,7 @@ STATE_HOME="$TMPDIR_TEST/state"
 FAKE_BIN="$TMPDIR_TEST/bin"
 
 mkdir -p "$CONFIG_HOME/vigilia" "$DATA_HOME/bin" "$STATE_HOME/vigilia" "$FAKE_BIN"
+ln -s /usr/bin/dirname "$FAKE_BIN/dirname"
 install -m 755 "$ROOT/bin/common.sh" "$DATA_HOME/bin/common.sh"
 install -m 755 "$ROOT/bin/motion-format.sh" "$DATA_HOME/bin/motion-format.sh"
 install -m 755 "$ROOT/bin/vigilia-status" "$DATA_HOME/bin/vigilia-status"
@@ -69,6 +70,24 @@ cat > "$FAKE_BIN/systemctl" <<'EOF'
 printf 'inactive\n'
 EOF
 chmod 755 "$FAKE_BIN/systemctl"
+
+cat > "$FAKE_BIN/loginctl" <<'EOF'
+#!/usr/bin/env bash
+
+exit 0
+EOF
+chmod 755 "$FAKE_BIN/loginctl"
+
+cat > "$FAKE_BIN/noctalia" <<'EOF'
+#!/usr/bin/env bash
+
+exit 0
+EOF
+chmod 755 "$FAKE_BIN/noctalia"
+
+for command in awk curl systemd-inhibit flock; do
+    ln -s "/usr/bin/$command" "$FAKE_BIN/$command"
+done
 
 cat > "$FAKE_BIN/motion" <<'EOF'
 #!/usr/bin/env bash
@@ -146,5 +165,58 @@ grep -F "Existing Motion configuration preserved: $CONFIG_HOME/vigilia/motion.co
     <<< "$INSTALL_OUTPUT" >/dev/null
 grep -F 'Its requested format may differ from the current template; inspect CAMERA_FORMAT_* events after arming.' \
     <<< "$INSTALL_OUTPUT" >/dev/null
+
+rm -rf "$CONFIG_HOME" "$DATA_HOME"
+mv "$FAKE_BIN/noctalia" "$FAKE_BIN/noctalia.disabled"
+set +e
+INSTALL_OUTPUT="$(HOME="$TMPDIR_TEST/home" XDG_CONFIG_HOME="$CONFIG_HOME" \
+    XDG_DATA_HOME="$DATA_HOME" PATH="$FAKE_BIN" \
+    /usr/bin/bash "$ROOT/install.sh" 2>&1)"
+MISSING_NOCTALIA_STATUS=$?
+set -e
+test "$MISSING_NOCTALIA_STATUS" -eq 1
+grep -Fx 'Vigilia installation is incomplete: missing commands: noctalia' \
+    <<< "$INSTALL_OUTPUT" >/dev/null
+test ! -e "$CONFIG_HOME/vigilia/vigilia.env"
+test ! -e "$DATA_HOME/vigilia/bin/vigilia-arm"
+
+rm -f "$FAKE_BIN/awk"
+set +e
+INSTALL_OUTPUT="$(HOME="$TMPDIR_TEST/home" XDG_CONFIG_HOME="$CONFIG_HOME" \
+    XDG_DATA_HOME="$DATA_HOME" PATH="$FAKE_BIN" \
+    /usr/bin/bash "$ROOT/install.sh" 2>&1)"
+MISSING_AWK_STATUS=$?
+set -e
+test "$MISSING_AWK_STATUS" -eq 1
+grep -Fx 'Vigilia installation is incomplete: missing commands: awk noctalia' \
+    <<< "$INSTALL_OUTPUT" >/dev/null
+test ! -e "$DATA_HOME/vigilia/bin/vigilia-arm"
+
+mkdir -p "$CONFIG_HOME/vigilia"
+cat > "$CONFIG_HOME/vigilia/vigilia.env" <<'EOF'
+LOCK_COMMAND="swaylock"
+EOF
+ln -s /usr/bin/awk "$FAKE_BIN/awk"
+HOME="$TMPDIR_TEST/home" XDG_CONFIG_HOME="$CONFIG_HOME" \
+    XDG_DATA_HOME="$DATA_HOME" PATH="$FAKE_BIN:/usr/bin:/bin" \
+    /usr/bin/bash "$ROOT/install.sh" >/dev/null
+test -x "$TMPDIR_TEST/home/.local/bin/vigilia-arm"
+
+rm -rf "$CONFIG_HOME" "$DATA_HOME"
+mkdir -p "$CONFIG_HOME/vigilia"
+cat > "$CONFIG_HOME/vigilia/vigilia.env" <<'EOF'
+LOCK_BACKEND="noctalia"
+EOF
+mv "$FAKE_BIN/noctalia.disabled" "$TMPDIR_TEST/noctalia-disabled"
+set +e
+INSTALL_OUTPUT="$(HOME="$TMPDIR_TEST/home" XDG_CONFIG_HOME="$CONFIG_HOME" \
+    XDG_DATA_HOME="$DATA_HOME" PATH="$FAKE_BIN" \
+    /usr/bin/bash "$ROOT/install.sh" 2>&1)"
+EXPLICIT_NOCTALIA_STATUS=$?
+set -e
+test "$EXPLICIT_NOCTALIA_STATUS" -eq 1
+grep -Fx 'Vigilia installation is incomplete: missing commands: noctalia' \
+    <<< "$INSTALL_OUTPUT" >/dev/null
+test ! -e "$DATA_HOME/vigilia/bin/vigilia-arm"
 
 printf 'motion format probe: passed\n'
