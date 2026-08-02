@@ -52,7 +52,7 @@ Keep camera and power monitoring independent. A failure in notification delivery
 6. Update documentation when behavior, configuration, or limitations change.
 7. Open a focused pull request with evidence and remaining limitations.
 
-For coding work, use an isolated branch or Hermes worktree. Do not make experimental changes directly on `main`.
+Use a dedicated branch for code changes. A git worktree is optional when parallel isolation is useful; it is not required for ordinary sequential work. Do not make experimental changes directly on `main`.
 
 ## Required checks
 
@@ -106,7 +106,7 @@ docs: document Niri hardware validation
 
 ## Task records
 
-Use GitHub issues or a Hermes Kanban task as the durable task record. Put discoveries, blockers, test evidence, and handoff notes in comments instead of relying on chat history. If a task is blocked, state the exact missing dependency or user action.
+Use GitHub issues as the canonical task record. Put discoveries, blockers, test evidence, and handoff notes in issue or pull-request comments instead of relying on chat history. If a task is blocked, state the exact missing dependency or user action.
 
 ## Scope discipline
 
